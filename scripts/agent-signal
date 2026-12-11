@@ -1,0 +1,134 @@
+#!/bin/sh
+# Watercooler agent mark for Claude Code.
+#
+# A hook runs this with one fixed word: working, waiting, done or gone. It
+# tells your Watercooler office that word and a short hash of the session
+# id, and nothing else: no prompt, no file name, no code, no command.
+#
+# The key comes from the plugin's "Agent key" option, which Claude Code keeps
+# in its credential store and hands to hooks as CLAUDE_PLUGIN_OPTION_KEY.
+# What the script remembers between calls (the last word of each session, the
+# cell cookie, what the office last answered) is in CLAUDE_PLUGIN_DATA, which
+# Claude Code deletes when the plugin is uninstalled.
+#
+# It never prints, never fails the hook (always exits 0) and never makes
+# Claude Code wait for the office: it decides at once and sends in the
+# background, giving up after 3 seconds.
+
+word="$1"
+case "$word" in working|waiting|done|gone) ;; *) exit 0 ;; esac
+
+dir="${CLAUDE_PLUGIN_DATA:-}"
+[ -n "$dir" ] || exit 0
+mkdir -p "$dir/state" 2>/dev/null || exit 0
+chmod 700 "$dir" 2>/dev/null
+
+# What the office last answered, or why nothing was sent, for
+# /watercooler:status. A time and a few words; never the key.
+note() { printf '%s %s\n' "$(date +%s)" "$1" > "$dir/last" 2>/dev/null; }
+
+key=$(printf '%s' "${CLAUDE_PLUGIN_OPTION_KEY:-}" | tr -d '[:space:]')
+case "$key" in
+  '') note no-key; exit 0 ;;
+  cooler_agent_*[!A-Za-z0-9_-]*) note not-a-key; exit 0 ;;
+  cooler_agent_*) ;;
+  *) note not-a-key; exit 0 ;;
+esac
+[ "${#key}" -eq 56 ] || { note not-a-key; exit 0; }
+
+# The office's address: its origin only. https everywhere but on this
+# computer, so a key never crosses a network in the clear.
+office=$(printf '%s' "${CLAUDE_PLUGIN_OPTION_OFFICE:-}" | tr -d '[:space:]')
+[ -n "$office" ] || office=https://app.watercooler.place
+case "$office" in http://*|https://*) ;; *) office="https://$office" ;; esac
+office=$(printf '%s' "$office" | sed 's|^\(https\{0,1\}://[^/?#]*\).*|\1|')
+case "$office" in
+  https://?*) ;;
+  http://localhost|http://localhost:*|http://127.0.0.1|http://127.0.0.1:*) ;;
+  *) note not-https; exit 0 ;;
+esac
+url="$office/api/agent/signal"
+
+# After a 401 nothing more is sent until the key or the address changes.
+# `off` holds a checksum of the two that were refused, not the key.
+sum=$(printf '%s %s' "$key" "$url" | cksum | sed 's/ .*//')
+if [ -f "$dir/off" ] && [ "$(cat "$dir/off" 2>/dev/null)" = "$sum" ]; then
+  exit 0
+fi
+
+# The session id, from the first "session_id" in the hook's input, read no
+# further than 4 kB. Only its checksum leaves this computer, as the tag that
+# tells two sessions apart.
+input=$(dd bs=4096 count=1 2>/dev/null)
+sid=$(printf '%s' "$input" | awk 'BEGIN { RS = "\001" } {
+  i = index($0, "\"session_id\"")
+  if (!i) exit
+  s = substr($0, i + 12)
+  if (match(s, /^[ \t\r\n]*:[ \t\r\n]*"[^"]*"/)) {
+    s = substr(s, RSTART, RLENGTH)
+    sub(/^[^"]*"/, "", s)
+    sub(/"$/, "", s)
+    print s
+  }
+  exit
+}')
+tag=""
+[ -n "$sid" ] && tag=$(printf '%s' "$sid" | cksum | sed 's/ .*//')
+
+# A word is sent only when it differs from the last one sent for this
+# session with this key and address, or when 10 minutes have passed, so a
+# long run of tool calls costs one signal and a new key starts afresh.
+state="$dir/state/${tag:-none}"
+now=$(date +%s)
+if [ "$word" = gone ]; then
+  rm -f "$state"
+else
+  if [ -f "$state" ]; then
+    read -r last at was < "$state"
+    case "$at" in ''|*[!0-9]*) at=0 ;; esac
+    if [ "$last" = "$word" ] && [ "$was" = "$sum" ] && [ $((now - at)) -lt 600 ]; then
+      exit 0
+    fi
+  fi
+  printf '%s %s %s\n' "$word" "$now" "$sum" > "$state"
+fi
+
+body="$word${tag:+ $tag}"
+send() {
+  # The key goes to curl on its standard input, not on its command line.
+  printf 'header = "Authorization: Bearer %s"\n' "$key" |
+    curl -K - -s -o /dev/null -w '%{http_code}' -m 3 -X POST \
+      -H 'Content-Type: text/plain' \
+      -b "$dir/cookie" -c "$dir/cookie" \
+      --data-binary "$body" "$url" 2>/dev/null
+}
+deliver() {
+  code=$(send)
+  # Another cell holds this company: keep the cookie it set and ask again.
+  [ "$code" = 421 ] && code=$(send)
+  [ "$code" = 401 ] && printf '%s\n' "$sum" > "$dir/off"
+  note "$word ${code:-000}"
+  find "$dir/state" -type f -mtime +1 -exec rm -f {} + 2>/dev/null
+}
+
+if [ "$word" = gone ]; then
+  # The end of a session is held to a second: send in the background.
+  (deliver) </dev/null >/dev/null 2>&1 &
+  exit 0
+fi
+# In the background, so Claude Code never waits for the office. One send at
+# a time, so two words close together arrive in order; a word a later call
+# has already replaced is not sent at all.
+(
+  lock="$dir/state/.lock"
+  tries=0
+  until mkdir "$lock" 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 80 ]; then rmdir "$lock" 2>/dev/null; tries=0; fi
+    sleep 0.1
+  done
+  read -r latest _ < "$state" 2>/dev/null
+  [ "$latest" = "$word" ] && deliver
+  rmdir "$lock" 2>/dev/null
+) </dev/null >/dev/null 2>&1 &
+exit 0

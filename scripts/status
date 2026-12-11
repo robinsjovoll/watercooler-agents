@@ -1,0 +1,41 @@
+#!/bin/sh
+# Says what the Watercooler agent mark last did in this Claude Code, for
+# /watercooler:status. Reads the plugin's own data folder and whether the
+# pasted setup text is also installed. Prints no key, sends nothing.
+
+dir="${1:-${CLAUDE_PLUGIN_DATA:-}}"
+configure="/plugin configure watercooler@watercooler-agents"
+
+if [ -z "$dir" ] || [ ! -f "$dir/last" ]; then
+  echo "No hook of this plugin has run yet. If you installed it in a session that was already open, run /reload-plugins or start a new session, then send a prompt."
+else
+  read -r at what code < "$dir/last"
+  case "$at" in ''|*[!0-9]*) at=0 ;; esac
+  ago=$(( ($(date +%s) - at) / 60 ))
+  when="$ago minutes ago"
+  [ "$ago" -lt 1 ] && when="less than a minute ago"
+  [ "$ago" -eq 1 ] && when="a minute ago"
+  case "$what" in
+    no-key) echo "No agent key is set, so nothing is sent ($when). Make a key in Watercooler under Settings, Coding agents, then run $configure and paste it." ;;
+    not-a-key) echo "The agent key set here is not a Watercooler agent key, so nothing is sent ($when). It starts with cooler_agent_. Run $configure and paste it again." ;;
+    not-https) echo "The office address set here is not an https address, so nothing is sent ($when). Run $configure and fix the office address." ;;
+    *)
+      case "$code" in
+        204) echo "It works: the office accepted the word \"$what\" $when." ;;
+        401) echo "The office refused the key $when, so nothing more is sent until it changes. The key may have been deleted, coding agents may be turned off for your company, or you may have left it. Make a new key in Watercooler under Settings, Coding agents, then run $configure." ;;
+        404) echo "The office answered 404 to \"$what\" $when: the office address is wrong, or coding agents are turned off on that office. Check the address with $configure." ;;
+        429) echo "The office was sent too many signals and asked to slow down ($when). It goes on by itself." ;;
+        503) echo "The office could not check the key just then ($when). It goes on by itself." ;;
+        000|'') echo "The office did not answer \"$what\" within 3 seconds ($when). Check the office address with $configure, and your connection." ;;
+        *) echo "The office answered $code to \"$what\" $when." ;;
+      esac
+      ;;
+  esac
+fi
+
+settings="$HOME/.claude/settings.json"
+if [ -f "$HOME/.watercooler/agent-key" ] && [ -f "$settings" ] &&
+  grep -q '\.watercooler/agent-signal' "$settings" 2>/dev/null; then
+  echo "The setup text pasted earlier is installed too, so each word is sent twice. To keep only the plugin, delete ~/.watercooler/agent-key: its hooks then send nothing. To remove it completely, also delete the hooks whose command names .watercooler/agent-signal from $settings, and the folder ~/.watercooler."
+fi
+exit 0

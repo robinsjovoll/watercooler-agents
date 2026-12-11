@@ -1,0 +1,40 @@
+{
+  "name": "watercooler",
+  "version": "0.1.0",
+  "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done, so colleagues see it too. Sends one word and nothing else about your work.",
+  "author": {
+    "name": "Watercooler",
+    "url": "https://watercooler.place"
+  },
+  "homepage": "https://watercooler.place/agents/",
+  "repository": "https://github.com/robinsjovoll/watercooler-agents",
+  "license": "MIT",
+  "keywords": [
+    "watercooler",
+    "virtual-office",
+    "pixel-office",
+    "remote-team",
+    "coding-agent",
+    "hooks"
+  ],
+  "network": {
+    "hosts": [
+      "app.watercooler.place"
+    ]
+  },
+  "userConfig": {
+    "key": {
+      "type": "string",
+      "title": "Agent key",
+      "description": "The key you made in Watercooler under Settings, Coding agents. It starts with cooler_agent_. Claude Code keeps it in its credential store.",
+      "sensitive": true,
+      "required": true
+    },
+    "office": {
+      "type": "string",
+      "title": "Office address",
+      "description": "Your Watercooler office. Leave it as it is unless your company runs Watercooler on its own address.",
+      "default": "https://app.watercooler.place"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "watercooler-agents",
+  "owner": {
+    "name": "Watercooler"
+  },
+  "description": "Watercooler's plugin for Claude Code: your agent's state as a mark on your avatar in the office.",
+  "plugins": [
+    {
+      "name": "watercooler",
+      "source": "./",
+      "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done.",
+      "version": "0.1.0"
+    }
+  ]
+}

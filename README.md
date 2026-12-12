@@ -18,14 +18,22 @@ waiting, then working, then done.
 2. In Claude Code:
 
    ```text
-   /plugin marketplace add robinsjovoll/watercooler-agents
-   /plugin install watercooler@watercooler-agents
+   /plugin install watercooler --marketplace robinsjovoll/watercooler-agents
    ```
+
+   Press `y` to add the marketplace and choose where to install.
 
 3. Claude Code asks for the plugin's options. Paste the key as the **Agent
    key**, leave the **Office address** as it is unless your company runs
    Watercooler on its own address, and choose **Save configuration**. The
    mark follows your next prompt.
+
+With a Claude Code older than 2.1.275, add the marketplace first:
+
+```text
+/plugin marketplace add robinsjovoll/watercooler-agents
+/plugin install watercooler@watercooler-agents
+```
 
 From a terminal instead:
 

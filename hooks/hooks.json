@@ -1,5 +1,5 @@
 {
-  "description": "Tells your Watercooler office one word about this session (working, waiting, done or gone) and a short hash of the session id. Nothing else about your work is sent.",
+  "description": "Tells your Watercooler office one word about this session (working, waiting, done or gone) and a short hash of the session id; nothing else about your work is sent. While the session is open, it also lets Claude Code write your companion's lines: the office sends what to write, and Claude Code writes it with every tool off.",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -52,6 +52,21 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/agent-signal\" gone"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/companion-voice\" stop claude plugin"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/companion-voice\" start claude plugin",
+            "async": true
           }
         ]
       }

@@ -3,13 +3,13 @@
   "owner": {
     "name": "Watercooler"
   },
-  "description": "Watercooler's plugin for Claude Code: your agent's state as a mark on your avatar in the office.",
+  "description": "Watercooler's plugin for Claude Code: your agent's state as a mark on your avatar in the office, and your companion's voice.",
   "plugins": [
     {
       "name": "watercooler",
       "source": "./",
-      "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done.",
-      "version": "0.2.0"
+      "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done, and lets Claude Code write your companion's lines while a session is open.",
+      "version": "0.3.0"
     }
   ]
 }

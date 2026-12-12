@@ -1,0 +1,260 @@
+#!/bin/sh
+# Watercooler: your companion's voice.
+#
+# While a session of Claude Code or Codex is open, this collects from your
+# office what your companion should say, has your own tool write that one
+# line with every tool of its own off, and sends the line back. That is all
+# it sends; nothing about your work is read or sent. It never prints.
+#
+#   companion-voice start <claude|codex> [plugin]   at the start of a session
+#   companion-voice stop <claude|codex> [plugin]    at the end of a session
+#
+# It runs until the tool's process ends, the session ends, or 12 hours.
+# macOS and Linux only.
+
+cmd="$1"
+tool="$2"
+mode="$3"
+case "$tool" in claude|codex) ;; *) exit 0 ;; esac
+case "$(uname -s 2>/dev/null)" in Darwin|Linux) ;; *) exit 0 ;; esac
+# The voice's own runs of the tool start no voice of their own.
+[ -n "${WATERCOOLER_VOICE:-}" ] && exit 0
+
+# Where the key, the office and this voice's files are.
+if [ "$mode" = plugin ]; then
+  dir="${CLAUDE_PLUGIN_DATA:-}"
+  [ -n "$dir" ] || exit 0
+  key="${CLAUDE_PLUGIN_OPTION_KEY:-}"
+  office="${CLAUDE_PLUGIN_OPTION_OFFICE:-}"
+  cookie="$dir/cookie"
+else
+  dir="$HOME/.watercooler"
+  [ -f "$dir/agent-key" ] || exit 0
+  if [ -f "$dir/off" ] && [ "$dir/off" -nt "$dir/agent-key" ]; then exit 0; fi
+  read -r key < "$dir/agent-key"
+  read -r office < "$dir/agent-url"
+  office="${office%/api/agent/signal}"
+  cookie="$dir/agent-cookie"
+fi
+case "$key" in *[[:space:]]*) key=$(printf '%s' "$key" | tr -d '[:space:]') ;; esac
+case "$key" in cooler_agent_*[!A-Za-z0-9_-]*) exit 0 ;; cooler_agent_*) ;; *) exit 0 ;; esac
+[ "${#key}" -eq 56 ] || exit 0
+case "$office" in *[[:space:]]*) office=$(printf '%s' "$office" | tr -d '[:space:]') ;; esac
+[ -n "$office" ] || office=https://app.watercooler.place
+case "$office" in http://*|https://*) ;; *) office="https://$office" ;; esac
+host="${office#*://}"
+office="${office%%://*}://${host%%[/?#]*}"
+case "$office" in
+  https://?*) ;;
+  http://localhost|http://localhost:*|http://127.0.0.1|http://127.0.0.1:*) ;;
+  *) exit 0 ;;
+esac
+url="$office/api/agent/companion"
+voice="$dir/voice"
+
+# The tool's own process: the first parent that is not a shell.
+toolpid() {
+  pid=$PPID
+  n=0
+  while [ "$n" -lt 8 ]; do
+    name=$(ps -o comm= -p "$pid" 2>/dev/null)
+    name="${name##*/}"
+    name="${name#-}"
+    case "$name" in
+      sh|bash|zsh|dash|ksh|env|nohup) ;;
+      *) break ;;
+    esac
+    pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+    n=$((n + 1))
+  done
+  case "$pid" in ''|*[!0-9]*|0|1) return 1 ;; esac
+  printf '%s\n' "$pid"
+}
+
+case "$cmd" in
+  start)
+    pid=$(toolpid) || exit 0
+    mkdir -p "$voice" 2>/dev/null || exit 0
+    chmod 700 "$dir" 2>/dev/null
+    # What a voice that ended without cleaning up left behind.
+    find "$voice" -mindepth 1 -maxdepth 1 -mtime +1 -exec rm -rf {} + 2>/dev/null
+    if [ -f "$voice/$pid" ]; then
+      read -r running < "$voice/$pid"
+      case "$running" in ''|*[!0-9]*) ;; *) kill -0 "$running" 2>/dev/null && exit 0 ;; esac
+    fi
+    # Twice in the background, so neither the hook nor the tool waits for it.
+    (nohup sh "$0" run "$tool" "$mode" "$pid" </dev/null >/dev/null 2>&1 &) </dev/null >/dev/null 2>&1
+    exit 0
+    ;;
+  stop)
+    pid=$(toolpid) || exit 0
+    if [ -f "$voice/$pid" ]; then
+      read -r running < "$voice/$pid"
+      case "$running" in ''|*[!0-9]*) ;; *) kill "$running" 2>/dev/null ;; esac
+      rm -f "$voice/$pid"
+    fi
+    exit 0
+    ;;
+  run) ;;
+  *) exit 0 ;;
+esac
+
+# ------------------------------------------------------------------- the loop
+tpid="$4"
+case "$tpid" in ''|*[!0-9]*) exit 0 ;; esac
+work="$voice/$tpid.$$"
+mkdir -p "$work/empty" 2>/dev/null || exit 0
+printf '%s\n' "$$" > "$voice/$tpid"
+child=""
+# Stops what runs in the background now, and what it started.
+halt() {
+  [ -n "$child" ] || return 0
+  pkill -P "$child" 2>/dev/null
+  kill "$child" 2>/dev/null
+}
+finish() {
+  halt
+  read -r mine < "$voice/$tpid" 2>/dev/null
+  [ "$mine" = "$$" ] && rm -f "$voice/$tpid"
+  rm -rf "$work"
+  exit 0
+}
+trap finish TERM INT HUP
+cd "$work/empty" || exit 0
+
+# Runs a command in the background and waits, so `stop` is heard at once.
+await() {
+  "$@" &
+  child=$!
+  wait "$child"
+  code=$?
+  child=""
+  return "$code"
+}
+pause() { await sleep "$1"; }
+
+get() {
+  printf 'header = "Authorization: Bearer %s"\n' "$key" |
+    curl -K - -s -m 35 -o "$work/request" -D "$work/headers" \
+      -w '%{http_code}' -b "$cookie" -c "$cookie" "$url" \
+      > "$work/code" 2>/dev/null
+}
+
+post() {
+  printf 'header = "Authorization: Bearer %s"\n' "$key" |
+    curl -K - -s -m 5 -o /dev/null -X POST -H 'Content-Type: text/plain' \
+      -b "$cookie" -c "$cookie" --data-binary @"$work/post" "$url" \
+      >/dev/null 2>&1
+}
+
+# The tool, as the person runs it, or the program of its own process.
+binary() {
+  if command -v "$tool" >/dev/null 2>&1; then
+    command -v "$tool"
+    return
+  fi
+  path=$(ps -o comm= -p "$tpid" 2>/dev/null)
+  case "${path##*/}" in "$tool") printf '%s\n' "$path" ;; esac
+}
+
+# Writes the line: every tool off, nothing kept, no hooks, an empty folder.
+write() {
+  bin=$(binary)
+  [ -n "$bin" ] || return 1
+  if [ "$tool" = claude ]; then
+    # Not a part of the open session: none of its own variables. Thinking
+    # off: with it, Haiku thought for 15 seconds about one line.
+    env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_ENTRYPOINT \
+      -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN \
+      -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_SESSION_ATTENDED -u CLAUDE_PID \
+      -u CLAUDE_ENV_FILE -u CLAUDE_PROJECT_DIR -u AI_AGENT \
+      -u CLAUDE_PLUGIN_OPTION_KEY -u CLAUDE_PLUGIN_OPTION_OFFICE \
+      WATERCOOLER_VOICE=1 MAX_THINKING_TOKENS=0 "$bin" -p \
+      --model "${WATERCOOLER_VOICE_MODEL:-haiku}" --tools "" \
+      --no-session-persistence --setting-sources local --strict-mcp-config \
+      --settings '{"disableAllHooks":true,"alwaysThinkingEnabled":false}' \
+      --output-format text \
+      --system-prompt 'You write one short line for a small robot companion in a virtual office, exactly as asked. You use no tools.' \
+      < "$work/prompt" > "$work/answer" 2>/dev/null &
+  else
+    if [ -n "${WATERCOOLER_VOICE_MODEL:-}" ]; then
+      set -- -m "$WATERCOOLER_VOICE_MODEL"
+    else
+      set --
+    fi
+    # Not the person's config.toml: none of their MCP servers, which no
+    # feature switch turns off, and Codex's own default model unless one is
+    # chosen above. Its tools, apps, plugins, skills and hooks off as well: a
+    # tenth of the tokens. A feature name this Codex does not know is ignored.
+    for feature in shell_tool unified_exec apps plugins hooks skill_search \
+      tool_suggest image_generation view_image browser_use computer_use; do
+      set -- "$@" -c "features.$feature=false"
+    done
+    env -u CLAUDE_PLUGIN_OPTION_KEY -u CLAUDE_PLUGIN_OPTION_OFFICE \
+      WATERCOOLER_VOICE=1 "$bin" exec --ignore-user-config --ephemeral \
+      --skip-git-repo-check -s read-only -c model_reasoning_effort="low" -c agents.enabled=false \
+      -c web_search=disabled --color never "$@" \
+      -o "$work/answer" - < "$work/prompt" > /dev/null 2>&1 &
+  fi
+  child=$!
+  writer=$child
+  # Gives up after 18 seconds; the office waits 20.
+  (sleep 18; kill "$writer" 2>/dev/null) </dev/null >/dev/null 2>&1 &
+  timer=$!
+  wait "$writer"
+  status=$?
+  child=""
+  kill "$timer" 2>/dev/null
+  # A run that failed or was stopped may have printed its error where the
+  # line goes ("Invalid API key"): that is never said out loud.
+  [ "$status" -eq 0 ] || : > "$work/answer"
+  return "$status"
+}
+
+# Waits longer after each failure in a row, up to a minute.
+backoff() {
+  case "$fails" in 1) pause 5 ;; 2) pause 10 ;; 3) pause 20 ;; 4) pause 40 ;; *) pause 60 ;; esac
+}
+
+started=$(date +%s)
+fails=0
+while kill -0 "$tpid" 2>/dev/null; do
+  read -r mine < "$voice/$tpid" 2>/dev/null
+  [ "$mine" = "$$" ] || break
+  [ $(($(date +%s) - started)) -lt 43200 ] || break
+  [ "$mode" = plugin ] || [ -f "$dir/agent-key" ] || break
+  rm -f "$work/request" "$work/headers" "$work/code"
+  await get
+  read -r code < "$work/code" 2>/dev/null
+  case "$code" in
+    200)
+      fails=0
+      id=$(sed -n 1p "$work/request")
+      sed 1d "$work/request" > "$work/prompt"
+      : > "$work/answer"
+      write
+      { printf '%s\n' "$id"; head -c 1000 "$work/answer"; } > "$work/post"
+      await post
+      rm -f "$work/prompt" "$work/answer" "$work/post"
+      ;;
+    204) fails=0 ;;
+    421)
+      # Another cell holds the company. The cookie this answer set sends the
+      # next request there, so ask again at once, but only the first time.
+      fails=$((fails + 1))
+      [ "$fails" -eq 1 ] || backoff
+      ;;
+    401|404) break ;;
+    429)
+      wait_s=$(sed -n 's/^[Rr]etry-[Aa]fter:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$work/headers" | tail -n 1)
+      case "$wait_s" in ''|*[!0-9]*) wait_s=30 ;; esac
+      [ "$wait_s" -ge 30 ] || wait_s=30
+      pause "$wait_s"
+      ;;
+    *)
+      fails=$((fails + 1))
+      backoff
+      ;;
+  esac
+done
+finish

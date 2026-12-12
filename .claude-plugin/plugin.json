@@ -1,7 +1,7 @@
 {
   "name": "watercooler",
-  "version": "0.2.0",
-  "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done, so colleagues see it too. Sends one word and nothing else about your work.",
+  "version": "0.3.0",
+  "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done, and lets Claude Code write your companion's lines while a session is open. Sends one word about your work and nothing else.",
   "author": {
     "name": "Watercooler",
     "url": "https://watercooler.place"
@@ -15,7 +15,8 @@
     "pixel-office",
     "remote-team",
     "coding-agent",
-    "hooks"
+    "hooks",
+    "companion"
   ],
   "network": {
     "hosts": [

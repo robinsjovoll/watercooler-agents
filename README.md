@@ -10,6 +10,12 @@ question, even while you are talking at the coffee machine.
 Run three agents at once and the office shows the one that matters most:
 waiting, then working, then done.
 
+If you have a companion in the office (**Settings**, **Companion**), the
+plugin also gives it a voice while a Claude Code session is open: Claude Code
+writes its lines and its answers to you, on your own subscription. The rest
+of the time it says built-in lines, unless your company has Watercooler's
+Azure model switched on.
+
 ## Install
 
 1. In Watercooler, open **Settings**, **Coding agents** and make a key. If the
@@ -67,6 +73,33 @@ never sets you to Busy or Away. In Watercooler, under **Settings**, **Coding
 agents**, you can keep the mark to yourself, and **Clear agent mark** on your
 own card removes it.
 
+## Your companion's voice
+
+While a session is open, a small loop (`scripts/companion-voice`) asks your
+office whether your companion has something to say. When it has, the office
+sends what the line is for: your companion's name, the personality you gave
+it, what it is doing and where, and, when you talk to it, your message and
+your last few exchanges. Nothing anybody else wrote is ever in it. The loop
+runs Claude Code once to write that one line, then sends the line back:
+
+```text
+MAX_THINKING_TOKENS=0 claude -p --model haiku --tools "" --no-session-persistence --setting-sources local --strict-mcp-config --settings '{"disableAllHooks":true,"alwaysThinkingEnabled":false}'
+```
+
+That run has no tools, keeps nothing, runs no hooks, reads no project or
+plugin settings and does not think first, in an empty folder of its own, and
+gives up after 18 seconds. When it fails or gives up, your companion says a
+built-in line, never the error. A line takes about two seconds. It does not touch your session or its conversation, and it is not
+your agent working: the mark shows nothing for it. Set
+`WATERCOOLER_VOICE_MODEL` to use another model.
+
+The loop starts when a session starts and stops when it ends or when Claude
+Code closes. While no session is open your companion says built-in lines, or,
+in a company that has Watercooler's Azure model switched on, lines that model
+writes.
+Settings, Companion in Watercooler says whether your voice is connected. It
+runs on macOS and Linux, not on Windows.
+
 ## Your key
 
 The key is a plugin option marked sensitive. Claude Code hides it once it is
@@ -106,12 +139,18 @@ plugin.
 ## How it works
 
 Five command hooks (`hooks/hooks.json`) run `scripts/agent-signal` with a fixed
-word. The script reads the session id from the hook's input, decides at once
+word, and two more start and stop `scripts/companion-voice`. The script reads the session id from the hook's input, decides at once
 whether the word is new, and sends it in the background with a 3-second limit,
 so Claude Code never waits for the office and never shows an error. It sends
 `POST /api/agent/signal` with `Authorization: Bearer <key>` and the body
 `<word> <number>`. Everything it remembers between calls is in the plugin's
 data folder, which Claude Code deletes on uninstall.
+
+The voice holds `GET /api/agent/companion` open with the same key; the office
+answers 204 when there is nothing to say, or a request id and what to write.
+The voice answers with `POST /api/agent/companion`: the id, then the line.
+
+`tests/run.sh` and `tests/voice.sh` try both scripts against stand-in offices.
 
 ## License
 

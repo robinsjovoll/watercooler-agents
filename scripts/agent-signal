@@ -22,6 +22,9 @@
 
 word="$1"
 case "$word" in working|waiting|done|gone) ;; *) exit 0 ;; esac
+# The companion's voice runs Claude Code to write a line: not your agent
+# working, so nothing is sent for it.
+[ -n "${WATERCOOLER_VOICE:-}" ] && exit 0
 
 dir="${CLAUDE_PLUGIN_DATA:-}"
 [ -n "$dir" ] || exit 0

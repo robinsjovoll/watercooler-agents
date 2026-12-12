@@ -51,8 +51,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/agent-signal\" gone",
-            "timeout": 1
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/agent-signal\" gone"
           }
         ]
       }

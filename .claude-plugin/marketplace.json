@@ -9,7 +9,7 @@
       "name": "watercooler",
       "source": "./",
       "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done.",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }

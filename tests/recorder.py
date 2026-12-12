@@ -1,9 +1,11 @@
 """A stand-in office for tests/run.sh: records each signal and answers with
-the codes listed in <dir>/answers, one per line, then 204."""
+the codes listed in <dir>/answers, one per line, then 204. A line may add
+a delay in seconds after a colon, as in 204:1.5."""
 import http.server
 import json
 import os
 import sys
+import time
 
 out = sys.argv[1]
 
@@ -18,7 +20,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(answers) as f:
                 lines = f.read().split()
             if lines:
-                code = int(lines[0])
+                code, _, delay = lines[0].partition(":")
+                code = int(code)
+                if delay:
+                    time.sleep(float(delay))
                 with open(answers, "w") as f:
                     f.write("\n".join(lines[1:]))
         with open(os.path.join(out, "requests.jsonl"), "a") as f:

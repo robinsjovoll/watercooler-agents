@@ -35,7 +35,7 @@ fi
 
 settings="$HOME/.claude/settings.json"
 if [ -f "$HOME/.watercooler/agent-key" ] && [ -f "$settings" ] &&
-  grep -q '\.watercooler/agent-signal' "$settings" 2>/dev/null; then
+  grep -q 'watercooler[/\\]*agent-signal' "$settings" 2>/dev/null; then
   echo "The setup text pasted earlier is installed too, so each word is sent twice. To keep only the plugin, delete ~/.watercooler/agent-key: its hooks then send nothing. To remove it completely, also delete the hooks whose command names .watercooler/agent-signal from $settings, and the folder ~/.watercooler."
 fi
 exit 0

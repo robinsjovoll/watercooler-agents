@@ -1,6 +1,6 @@
 {
   "name": "watercooler",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done, so colleagues see it too. Sends one word and nothing else about your work.",
   "author": {
     "name": "Watercooler",

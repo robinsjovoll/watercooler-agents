@@ -14,20 +14,31 @@
 # It never prints, never fails the hook (always exits 0) and never makes
 # Claude Code wait for the office: it decides at once and sends in the
 # background, giving up after 3 seconds.
+#
+# The same script runs on macOS, Linux and, through Git Bash, Windows. Git
+# Bash starts each program slowly and Claude Code gives a plugin's end of
+# session hooks 1.5 seconds in all, so before it returns the script runs as
+# few programs as it can: shell built-ins wherever they will do.
 
 word="$1"
 case "$word" in working|waiting|done|gone) ;; *) exit 0 ;; esac
 
 dir="${CLAUDE_PLUGIN_DATA:-}"
 [ -n "$dir" ] || exit 0
-mkdir -p "$dir/state" 2>/dev/null || exit 0
-chmod 700 "$dir" 2>/dev/null
+# On Windows the folder may come as C:\Users\...; Git Bash and curl take it
+# with forward slashes.
+case "$dir" in *\\*) dir=$(printf '%s' "$dir" | tr '\\' '/') ;; esac
+if [ ! -d "$dir/state" ]; then
+  mkdir -p "$dir/state" 2>/dev/null || exit 0
+  chmod 700 "$dir" 2>/dev/null
+fi
 
 # What the office last answered, or why nothing was sent, for
 # /watercooler:status. A time and a few words; never the key.
 note() { printf '%s %s\n' "$(date +%s)" "$1" > "$dir/last" 2>/dev/null; }
 
-key=$(printf '%s' "${CLAUDE_PLUGIN_OPTION_KEY:-}" | tr -d '[:space:]')
+key="${CLAUDE_PLUGIN_OPTION_KEY:-}"
+case "$key" in *[[:space:]]*) key=$(printf '%s' "$key" | tr -d '[:space:]') ;; esac
 case "$key" in
   '') note no-key; exit 0 ;;
   cooler_agent_*[!A-Za-z0-9_-]*) note not-a-key; exit 0 ;;
@@ -38,10 +49,12 @@ esac
 
 # The office's address: its origin only. https everywhere but on this
 # computer, so a key never crosses a network in the clear.
-office=$(printf '%s' "${CLAUDE_PLUGIN_OPTION_OFFICE:-}" | tr -d '[:space:]')
+office="${CLAUDE_PLUGIN_OPTION_OFFICE:-}"
+case "$office" in *[[:space:]]*) office=$(printf '%s' "$office" | tr -d '[:space:]') ;; esac
 [ -n "$office" ] || office=https://app.watercooler.place
 case "$office" in http://*|https://*) ;; *) office="https://$office" ;; esac
-office=$(printf '%s' "$office" | sed 's|^\(https\{0,1\}://[^/?#]*\).*|\1|')
+host="${office#*://}"
+office="${office%%://*}://${host%%[/?#]*}"
 case "$office" in
   https://?*) ;;
   http://localhost|http://localhost:*|http://127.0.0.1|http://127.0.0.1:*) ;;
@@ -50,17 +63,21 @@ esac
 url="$office/api/agent/signal"
 
 # After a 401 nothing more is sent until the key or the address changes.
-# `off` holds a checksum of the two that were refused, not the key.
-sum=$(printf '%s %s' "$key" "$url" | cksum | sed 's/ .*//')
-if [ -f "$dir/off" ] && [ "$(cat "$dir/off" 2>/dev/null)" = "$sum" ]; then
-  exit 0
+# `off` holds a checksum of the two that were refused, not the key. `gone`
+# needs the checksum only to compare with `off`.
+sum=""
+checksum() { sum=$(printf '%s %s' "$key" "$url" | cksum); sum="${sum%% *}"; }
+if [ -f "$dir/off" ]; then
+  checksum
+  refused=""
+  read -r refused < "$dir/off" 2>/dev/null
+  [ "$refused" = "$sum" ] && exit 0
 fi
 
 # The session id, from the first "session_id" in the hook's input, read no
 # further than 4 kB. Only its checksum leaves this computer, as the tag that
 # tells two sessions apart.
-input=$(dd bs=4096 count=1 2>/dev/null)
-sid=$(printf '%s' "$input" | awk 'BEGIN { RS = "\001" } {
+sid=$(dd bs=4096 count=1 2>/dev/null | awk 'BEGIN { RS = "\001" } {
   i = index($0, "\"session_id\"")
   if (!i) exit
   s = substr($0, i + 12)
@@ -73,16 +90,15 @@ sid=$(printf '%s' "$input" | awk 'BEGIN { RS = "\001" } {
   exit
 }')
 tag=""
-[ -n "$sid" ] && tag=$(printf '%s' "$sid" | cksum | sed 's/ .*//')
+if [ -n "$sid" ]; then tag=$(printf '%s' "$sid" | cksum); tag="${tag%% *}"; fi
 
 # A word is sent only when it differs from the last one sent for this
 # session with this key and address, or when 10 minutes have passed, so a
 # long run of tool calls costs one signal and a new key starts afresh.
 state="$dir/state/${tag:-none}"
-now=$(date +%s)
-if [ "$word" = gone ]; then
-  rm -f "$state"
-else
+if [ "$word" != gone ]; then
+  [ -n "$sum" ] || checksum
+  now=$(date +%s)
   if [ -f "$state" ]; then
     read -r last at was < "$state"
     case "$at" in ''|*[!0-9]*) at=0 ;; esac
@@ -107,13 +123,16 @@ deliver() {
   # Another cell holds this company: keep the cookie it set and ask again.
   [ "$code" = 421 ] && code=$(send)
   [ "$code" = 401 ] && printf '%s\n' "$sum" > "$dir/off"
+  # A key the office takes again: forget the refused one.
+  [ "$code" = 204 ] && [ -f "$dir/off" ] && rm -f "$dir/off"
   note "$word ${code:-000}"
   find "$dir/state" -type f -mtime +1 -exec rm -f {} + 2>/dev/null
 }
 
 if [ "$word" = gone ]; then
-  # The end of a session is held to a second: send in the background.
-  (deliver) </dev/null >/dev/null 2>&1 &
+  # The end of a session has 1.5 seconds: send in the background, then
+  # forget the session.
+  (deliver; rm -f "$state") </dev/null >/dev/null 2>&1 &
   exit 0
 fi
 # In the background, so Claude Code never waits for the office. One send at

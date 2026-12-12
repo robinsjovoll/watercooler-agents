@@ -97,8 +97,11 @@ plugin.
 
 - Claude Code with plugin options; tried with 2.1.286 and 2.1.345.
 - macOS or Linux, with `sh` and `curl`, which both ship.
-- On Windows, use the setup text in Watercooler under **Settings**, **Coding
-  agents** for now.
+- Windows with [Git for Windows](https://git-scm.com/downloads/win): Claude
+  Code runs the hooks in its Git Bash, which has `sh` and `curl`. Without Git
+  for Windows Claude Code runs them in PowerShell, where they cannot start;
+  use the setup text in Watercooler under **Settings**, **Coding agents**
+  instead.
 
 ## How it works
 

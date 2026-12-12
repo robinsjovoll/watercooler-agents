@@ -130,11 +130,11 @@ plugin.
 
 - Claude Code with plugin options; tried with 2.1.286 and 2.1.345.
 - macOS or Linux, with `sh` and `curl`, which both ship.
-- Windows with [Git for Windows](https://git-scm.com/downloads/win): Claude
-  Code runs the hooks in its Git Bash, which has `sh` and `curl`. Without Git
-  for Windows Claude Code runs them in PowerShell, where they cannot start;
-  use the setup text in Watercooler under **Settings**, **Coding agents**
-  instead.
+- Windows: not tried yet. The plugin is written for the Git Bash that
+  [Git for Windows](https://git-scm.com/downloads/win) gives Claude Code for
+  its hooks (without it they run in PowerShell, where they cannot start).
+  Until it has been tried there, use the setup text in Watercooler under
+  **Settings**, **Coding agents**.
 
 ## How it works
 

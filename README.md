@@ -75,12 +75,14 @@ own card removes it.
 
 ## Your companion's voice
 
-While a session is open, a small loop (`scripts/companion-voice`) asks your
+While a session is open, a small loop (`scripts/companion-voice`, or
+`scripts/companion-voice.ps1` on Windows) asks your
 office whether your companion has something to say. When it has, the office
 sends what the line is for: your companion's name, the personality you gave
 it, what it is doing and where, and, when you talk to it, your message and
 your last few exchanges. Nothing anybody else wrote is ever in it. The loop
-runs Claude Code once to write that one line, then sends the line back:
+runs Claude Code once to write that one line, then sends the line back
+(on Windows the same options, started from PowerShell):
 
 ```text
 MAX_THINKING_TOKENS=0 claude -p --model haiku --tools "" --no-session-persistence --setting-sources local --strict-mcp-config --settings '{"disableAllHooks":true,"alwaysThinkingEnabled":false}'
@@ -98,7 +100,7 @@ Code closes. While no session is open your companion says built-in lines, or,
 in a company that has Watercooler's Azure model switched on, lines that model
 writes.
 Settings, Companion in Watercooler says whether your voice is connected. It
-runs on macOS and Linux, not on Windows.
+runs on macOS, Linux and Windows (with or without Git for Windows).
 
 ## Your key
 
@@ -130,16 +132,24 @@ plugin.
 
 - Claude Code with plugin options; tried with 2.1.286 and 2.1.345.
 - macOS or Linux, with `sh` and `curl`, which both ship.
-- Windows: not tried yet. The plugin is written for the Git Bash that
-  [Git for Windows](https://git-scm.com/downloads/win) gives Claude Code for
-  its hooks (without it they run in PowerShell, where they cannot start).
-  Until it has been tried there, use the setup text in Watercooler under
-  **Settings**, **Coding agents**.
+- Windows 10 or 11 with Windows PowerShell 5.1 (it ships) or PowerShell 7.
+  Git for Windows is not needed: the scripts for Windows
+  (`scripts/*.ps1`) use only what PowerShell has. With Git for Windows
+  Claude Code runs the hooks in Git Bash; without it in PowerShell. The hook
+  lines work in both, and in either only the scripts for Windows act.
+  Seen in Claude Code 2.1.346 on Windows 11 with Git for Windows: the hook
+  lines ran in Git Bash, started `powershell.exe` with the plugin's key, office
+  address and hook input, and the script for Windows acted. Without Git for
+  Windows it is tried only with `sh` taken off the `PATH`.
 
 ## How it works
 
 Five command hooks (`hooks/hooks.json`) run `scripts/agent-signal` with a fixed
-word, and two more start and stop `scripts/companion-voice`. The script reads the session id from the hook's input, decides at once
+word, and two more start and stop `scripts/companion-voice`. Every hook line
+names both the script for macOS and Linux (`sh`) and its twin for Windows
+(`powershell.exe`, a `.ps1` of the same name): the one that does not belong to
+the system does nothing, and a closing `exit 0` keeps the other's "not found"
+from failing the hook. The script reads the session id from the hook's input, decides at once
 whether the word is new, and sends it in the background with a 3-second limit,
 so Claude Code never waits for the office and never shows an error. It sends
 `POST /api/agent/signal` with `Authorization: Bearer <key>` and the body
@@ -150,7 +160,15 @@ The voice holds `GET /api/agent/companion` open with the same key; the office
 answers 204 when there is nothing to say, or a request id and what to write.
 The voice answers with `POST /api/agent/companion`: the id, then the line.
 
-`tests/run.sh` and `tests/voice.sh` try both scripts against stand-in offices.
+`tests/run.sh` and `tests/voice.sh` try both scripts against stand-in offices
+on macOS and Linux; `tests/signal.ps1` and `tests/voice.ps1` try the scripts
+for Windows (`-HostExe pwsh` for PowerShell 7). `tests/hooks.sh` and
+`tests/hooks.ps1` run the lines of `hooks/hooks.json` the way each shell
+would, with and without Git Bash.
+
+One cost on Linux under WSL: Windows' `powershell.exe` is reachable there, so
+each hook line starts it, it finds no such file and does nothing, and the hook
+takes a moment longer.
 
 ## License
 

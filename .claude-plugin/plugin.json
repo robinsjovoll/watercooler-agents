@@ -1,6 +1,6 @@
 {
   "name": "watercooler",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Puts a mark on your avatar in your Watercooler office while Claude Code works, waits for you, or is done, and lets Claude Code write your companion's lines while a session is open. Sends one word about your work and nothing else.",
   "author": {
     "name": "Watercooler",

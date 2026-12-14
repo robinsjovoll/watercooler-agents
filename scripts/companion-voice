@@ -10,7 +10,7 @@
 #   companion-voice stop <claude|codex> [plugin]    at the end of a session
 #
 # It runs until the tool's process ends, the session ends, or 12 hours.
-# macOS and Linux only.
+# macOS and Linux only; on Windows scripts/companion-voice.ps1 does the same.
 
 cmd="$1"
 tool="$2"

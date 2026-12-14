@@ -15,9 +15,11 @@
 # Claude Code wait for the office: it decides at once and sends in the
 # background, giving up after 3 seconds.
 #
-# The same script runs on macOS, Linux and, through Git Bash, Windows. Git
-# Bash starts each program slowly and Claude Code gives a plugin's end of
-# session hooks 1.5 seconds in all, so before it returns the script runs as
+# This script is for macOS and Linux. On Windows the hooks run it as well, but
+# scripts/agent-signal.ps1 does the work there and needs no Git Bash, so under
+# Git Bash this one stops at once and only one of the two ever sends. A hook
+# on a slow machine has little time (a plugin's end of session hook has 1.5
+# seconds unless it asks for more), so before it returns the script runs as
 # few programs as it can: shell built-ins wherever they will do.
 
 word="$1"
@@ -25,6 +27,8 @@ case "$word" in working|waiting|done|gone) ;; *) exit 0 ;; esac
 # The companion's voice runs Claude Code to write a line: not your agent
 # working, so nothing is sent for it.
 [ -n "${WATERCOOLER_VOICE:-}" ] && exit 0
+# Windows (Git Bash, MSYS, Cygwin) has agent-signal.ps1.
+case "${OSTYPE:-}" in msys*|cygwin*|win32*) exit 0 ;; esac
 
 dir="${CLAUDE_PLUGIN_DATA:-}"
 [ -n "$dir" ] || exit 0

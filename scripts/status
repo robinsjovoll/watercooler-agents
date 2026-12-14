@@ -3,6 +3,9 @@
 # /watercooler:status. Reads the plugin's own data folder and whether the
 # pasted setup text is also installed. Prints no key, sends nothing.
 
+# Windows has status.ps1; the hooks and the skill run both, and only one speaks.
+case "${OSTYPE:-}" in msys*|cygwin*|win32*) exit 0 ;; esac
+
 dir="${1:-${CLAUDE_PLUGIN_DATA:-}}"
 configure="/plugin configure watercooler@watercooler-agents"
 
